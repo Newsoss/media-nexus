@@ -16,7 +16,7 @@ export default function GraphPage({ nodes, links, onCardClick, searchQuery, them
   }, []);
   return <div ref={container} className="graph-wrapper">
     {!nodes.length ? <p className="status-message">{searchQuery.trim() ? 'Поиск не дал результатов. Измените запрос или выберите другую тему.' : 'Пока нет карточек для отображения.'}</p> : <>
-      <p className="graph-hint">Нажмите на узел, чтобы открыть карточку. Показаны связи внутри выбранной темы.</p>
+      <p className="graph-hint">Приблизьте граф, чтобы увидеть названия. Нажмите на узел, чтобы открыть карточку.</p>
       <ForceGraph2D graphData={graphData} width={size.width} height={size.height}
         backgroundColor={colors.background} nodeColor={() => colors.node} linkColor={() => colors.link} linkWidth={2}
         nodeCanvasObject={(node, ctx, globalScale) => {
@@ -24,10 +24,24 @@ export default function GraphPage({ nodes, links, onCardClick, searchQuery, them
           ctx.arc(node.x, node.y, 6, 0, Math.PI * 2);
           ctx.fillStyle = colors.node;
           ctx.fill();
-          ctx.font = `${12 / globalScale}px sans-serif`;
+          // В общем виде подписи скрыты, при приближении постепенно появляются.
+          if (globalScale <= 3) return;
+          const name = node.name.length > 24 ? `${node.name.slice(0, 23).trimEnd()}…` : node.name;
+          const fontSize = 11 / globalScale;
+          const labelY = node.y + 6 + 9 / globalScale;
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, globalScale - 3);
+          ctx.font = `${fontSize}px sans-serif`;
           ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          // Подложка отделяет текст от проходящих под ним связей.
+          const padding = 3 / globalScale;
+          const width = ctx.measureText(name).width;
+          ctx.fillStyle = colors.background;
+          ctx.fillRect(node.x - width / 2 - padding, labelY - padding, width + padding * 2, fontSize + padding * 2);
           ctx.fillStyle = colors.text;
-          ctx.fillText(node.name, node.x, node.y + 14);
+          ctx.fillText(name, node.x, labelY);
+          ctx.restore();
         }} onNodeClick={onCardClick} />
     </>}
   </div>;
