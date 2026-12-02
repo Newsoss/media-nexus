@@ -11,10 +11,10 @@ test('демонстрация добавляется один раз и сох�
     assert.equal(seedDemo(db), true);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM nodes').get().n, before.length + 6);
     assert.deepEqual(db.prepare('SELECT * FROM nodes WHERE id <= ? ORDER BY id').all(before.at(-1).id), before);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM links').get().n, linksBefore + 6);
-    const reference = db.prepare('SELECT id FROM nodes WHERE name=?').get('Референс главной страницы');
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM node_boards WHERE node_id=?').get(reference.id).n, 2);
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM node_positions WHERE node_id>?').get(before.at(-1).id).n, 6);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM links').get().n, linksBefore + 4);
+    const reference = db.prepare('SELECT id FROM nodes WHERE name=?').get('Обложка «Первокурсник, заходи»');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM node_boards WHERE node_id=?').get(reference.id).n, 3);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM nodes WHERE user_id IS NOT NULL').get().n, 0);
     assert.equal(seedDemo(db), false);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM nodes').get().n, before.length + 6);
     db.prepare('DELETE FROM nodes WHERE id=?').run(reference.id);

@@ -4,10 +4,10 @@ import CardImage from '../components/CardImage';
 
 const isNote = node => !node.image || node.image.includes('photo-1618005182384-a83a8bd57fbe');
 
-export default function GalleryPage({ nodes, boards, title = 'Все материалы', onCardClick, onAddIdea, onDelete, searchQuery, onClearSearch, sortOrder, onSortChange }) {
+export default function GalleryPage({ nodes, boards, title = 'Все материалы', onCardClick, onAddIdea, onDelete, searchQuery, onClearSearch, sortOrder, onSortChange, canEdit }) {
   return <section className="board-page">
     <header className="board-heading">
-      <div><p className="board-breadcrumb">Мои темы<ChevronRight size={12} />{title}</p><h1>{title}</h1></div>
+      <div><p className="board-breadcrumb">Общие темы<ChevronRight size={12} />{title}</p><h1>{title}</h1></div>
       <div className="board-controls">
         <label className="board-sort">Сортировка<select value={sortOrder} onChange={event => onSortChange(event.target.value)}>
           <option value="newest">Сначала новые</option>
@@ -30,11 +30,11 @@ export default function GalleryPage({ nodes, boards, title = 'Все матер�
               const note = isNote(node);
               return <article key={node.id} className={`board-card ${note ? 'note-card' : 'image-card'}`}>
                 <div className="card-toolbar"><span className="card-type">{note ? <FileText size={14} aria-hidden="true" /> : <ImageIcon size={14} aria-hidden="true" />}{note ? 'Заметка' : 'Изображение'}</span>
-                  <button className="card-delete" aria-label={`Удалить: ${node.name}`} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>
+                  {canEdit(node) && <button className="card-delete" aria-label={`Удалить: ${node.name}`} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>}
                 </div>
                 <button className="board-card-content" onClick={() => onCardClick(node)}>
                   {!note && <CardImage src={node.image} alt="" className="card-image" />}
-                  <div className="card-body"><h2>{node.name}</h2><p className="card-topic-names">{boards.filter(board => node.boardIds.includes(board.id)).map(board => board.name).join(' · ')}</p><p className="card-description">{node.desc || 'Добавьте описание...'}</p>
+                  <div className="card-body"><h2>{node.name}</h2><p className="card-author">Автор: {node.authorName}</p><p className="card-topic-names">{boards.filter(board => node.boardIds.includes(board.id)).map(board => board.name).join(' · ')}</p><p className="card-description">{node.desc || 'Добавьте описание...'}</p>
                     <div className="card-footer"><div className="card-tags">{node.tags.slice(0, 3).map(tag => <span key={tag}>#{tag}</span>)}</div></div>
                   </div>
                 </button>

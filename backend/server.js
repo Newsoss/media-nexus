@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const Database = require('better-sqlite3');
 const path = require('node:path');
+const { attachAuth } = require('./auth');
+const { refreshExamples } = require('./examples');
 
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
@@ -98,7 +100,15 @@ if (check.count === 0) {
   })();
 
   const app = express();
-  app.use(cors());
+  const origins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173',
+    'http://localhost:4173', 'http://127.0.0.1:4173', process.env.CLIENT_ORIGIN].filter(Boolean));
+  app.use(cors({ origin: (origin, done) => done(null, !origin || origins.has(origin)), credentials: true }));
+  app.use('/api', (req, res, next) => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin && !origins.has(req.headers.origin)) {
+      return res.status(403).json({ error: 'Запрос с другого сайта запрещён' });
+    }
+    next();
+  });
   app.use(express.json({ limit: '6mb' }));
 
   const snapshot = () => {
@@ -108,9 +118,9 @@ if (check.count === 0) {
       memberships.get(row.node_id).push(row.board_id);
     });
     return {
-      nodes: db.prepare('SELECT nodes.*, node_positions.x AS position_x, node_positions.y AS position_y FROM nodes LEFT JOIN node_positions ON nodes.id=node_positions.node_id ORDER BY nodes.id').all().map(row => {
+      nodes: db.prepare('SELECT nodes.*, users.username AS author_name, node_positions.x AS position_x, node_positions.y AS position_y FROM nodes LEFT JOIN users ON users.id=nodes.user_id LEFT JOIN node_positions ON nodes.id=node_positions.node_id ORDER BY nodes.id').all().map(row => {
         const boardIds = memberships.get(row.id) || [];
-        return { id: row.id, name: row.name, desc: row.description, image: row.image,
+        return { id: row.id, authorId: row.user_id, authorName: row.author_name || 'Демонстрация', name: row.name, desc: row.description, image: row.image,
           tags: row.tags ? JSON.parse(row.tags) : [], val: row.val, color: row.color,
           boardIds, boardId: boardIds[0] ?? null, positionX: row.position_x, positionY: row.position_y };
       }),
@@ -123,6 +133,8 @@ if (check.count === 0) {
     error.status = status;
     throw error;
   };
+  const { requireUser, requireAdmin } = attachAuth(app, db, fail);
+  if (seedExamples) refreshExamples(db);
   const idFrom = value => {
     const id = Number(value);
     if (!Number.isSafeInteger(id) || id <= 0) fail('Некорректный идентификатор');
@@ -130,6 +142,12 @@ if (check.count === 0) {
   };
   const requireNode = id => {
     if (!db.prepare('SELECT id FROM nodes WHERE id = ?').get(id)) fail('Карточка не найдена', 404);
+  };
+  const requireOwner = (id, user) => {
+    requireNode(id);
+    if (db.prepare('SELECT user_id FROM nodes WHERE id=?').get(id).user_id !== user.id) {
+      fail('Можно изменять только свои карточки', 403);
+    }
   };
   const requireBoard = id => {
     if (!db.prepare('SELECT id FROM boards WHERE id = ?').get(id)) fail('Доска не найдена', 404);
@@ -139,7 +157,7 @@ if (check.count === 0) {
     if (value.trim().length > 200) fail('Название должно быть не длиннее 200 символов');
     return value.trim();
   };
-  const cardFrom = (body, nodeId) => {
+  const cardFrom = (body = {}, nodeId) => {
     const name = titleFrom(body.name);
     if (body.desc != null && typeof body.desc !== 'string') fail('Описание должно быть текстом');
     if (body.image != null && typeof body.image !== 'string') fail('Некорректная ссылка на изображение');
@@ -181,10 +199,10 @@ if (check.count === 0) {
     targets.forEach(target => insert.run(Math.min(id, target), Math.max(id, target)));
   };
 
-  app.patch('/api/nodes/:id/position', (req, res) => {
+  app.patch('/api/nodes/:id/position', requireUser, (req, res) => {
     const id = idFrom(req.params.id);
-    requireNode(id);
-    const { x, y } = req.body;
+    requireOwner(id, req.user);
+    const { x, y } = req.body || {};
     if (![x, y].every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10000)) {
       fail('Некорректное положение карточки');
     }
@@ -193,19 +211,19 @@ if (check.count === 0) {
   });
 
   app.get('/api/data', (req, res) => res.json(snapshot()));
-  app.post('/api/nodes', (req, res) => {
+  app.post('/api/nodes', requireUser, (req, res) => {
     const card = cardFrom(req.body);
     db.transaction(() => {
-      const result = db.prepare(`INSERT INTO nodes (name, description, image, tags, board_id) VALUES (?, ?, ?, ?, ?)`)
-        .run(card.name, card.desc, card.image, JSON.stringify(card.tags), card.boardId);
+      const result = db.prepare(`INSERT INTO nodes (name, description, image, tags, board_id, user_id) VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(card.name, card.desc, card.image, JSON.stringify(card.tags), card.boardId, req.user.id);
       replaceTopics(Number(result.lastInsertRowid), card.boardIds);
       replaceLinks(Number(result.lastInsertRowid), card.linkedNodeIds);
     })();
     res.status(201).json(snapshot());
   });
-  app.put('/api/nodes/:id', (req, res) => {
+  app.put('/api/nodes/:id', requireUser, (req, res) => {
     const id = idFrom(req.params.id);
-    requireNode(id);
+    requireOwner(id, req.user);
     const card = cardFrom(req.body, id);
     db.transaction(() => {
       db.prepare('UPDATE nodes SET name = ?, description = ?, image = ?, tags = ?, board_id = ? WHERE id = ?')
@@ -215,27 +233,30 @@ if (check.count === 0) {
     })();
     res.json(snapshot());
   });
-  app.delete('/api/nodes/:id', (req, res) => {
+  app.delete('/api/nodes/:id', requireUser, (req, res) => {
     const id = idFrom(req.params.id);
-    requireNode(id);
+    requireOwner(id, req.user);
     db.transaction(() => {
       db.prepare('DELETE FROM links WHERE source_id = ? OR target_id = ?').run(id, id);
       db.prepare('DELETE FROM nodes WHERE id = ?').run(id);
     })();
     res.json(snapshot());
   });
-  app.post('/api/boards', (req, res) => {
-    const name = titleFrom(req.body.name);
+  app.post('/api/boards', requireUser, (req, res) => {
+    const name = titleFrom(req.body?.name);
+    if (db.prepare('SELECT name FROM boards').all().some(board => board.name.trim().toLowerCase() === name.toLowerCase())) fail('Такая тема уже есть', 409);
     db.prepare('INSERT INTO boards (name) VALUES (?)').run(name);
     res.status(201).json(snapshot());
   });
-  app.put('/api/boards/:id', (req, res) => {
+  app.put('/api/boards/:id', requireAdmin, (req, res) => {
     const id = idFrom(req.params.id);
     requireBoard(id);
-    db.prepare('UPDATE boards SET name = ? WHERE id = ?').run(titleFrom(req.body.name), id);
+    const name = titleFrom(req.body?.name);
+    if (db.prepare('SELECT id,name FROM boards').all().some(board => board.id !== id && board.name.trim().toLowerCase() === name.toLowerCase())) fail('Такая тема уже есть', 409);
+    db.prepare('UPDATE boards SET name = ? WHERE id = ?').run(name, id);
     res.json(snapshot());
   });
-  app.delete('/api/boards/:id', (req, res) => {
+  app.delete('/api/boards/:id', requireAdmin, (req, res) => {
     const id = idFrom(req.params.id);
     requireBoard(id);
     db.transaction(() => {
@@ -254,6 +275,6 @@ if (check.count === 0) {
 if (require.main === module) {
   const { app } = createApp(process.env.DATABASE_PATH);
   const port = process.env.PORT || 5000;
-  app.listen(port, () => console.log(`Сервер запущен на http://localhost:${port}`));
+  app.listen(port, process.env.HOST || '127.0.0.1', () => console.log(`Сервер запущен на http://localhost:${port}`));
 }
 module.exports = { createApp };

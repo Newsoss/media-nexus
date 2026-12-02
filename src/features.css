@@ -257,3 +257,36 @@
 .note-card .card-body h2 { font-family: Georgia, 'Times New Roman', serif; font-size: 17px; }
 .note-card .card-description { font-size: 13px; line-height: 1.7; }
 .note-card .card-topic-names, .note-card .card-delete { color: var(--note-muted); }
+
+/* Аккаунт и общий каталог идей. */
+.account-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.account-controls button { white-space: nowrap; padding: 6px 9px; }
+.account-name { max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.card-author { font-size: 12px; margin: 4px 0 8px; opacity: .8; overflow-wrap: anywhere; }
+.idea-scope { display: flex; gap: 6px; margin-bottom: 15px; }
+.idea-scope button { flex: 1; padding: 7px; border: 1px solid var(--border); border-radius: 5px; }
+.idea-scope button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.account-error { margin: 8px 20px; color: #b74939; }
+@media (max-width: 1100px) { .header-project, .header-divider { display: none; } }
+@media (max-width: 720px) {
+  .account-controls { margin-left: auto; }
+  .account-name { max-width: 94px; }
+  .idea-scope { margin-bottom: 8px; max-width: 220px; }
+}
+
+@media (min-width: 721px) and (max-width: 1100px) {
+  .site-header { gap: 8px; padding: 0 12px; }
+  .header-search { min-width: 100px; }
+  .account-name { max-width: 80px; }
+}
+@media (max-width: 720px) {
+  .site-header { grid-template-rows: 36px 36px 36px; height: 152px; }
+  .account-controls { grid-column: 2 / 4; grid-row: 1; }
+  .header-search { grid-column: 1 / 3; grid-row: 2; }
+  .theme-toggle { grid-column: 3; grid-row: 2; justify-self: end; }
+  .main-nav { grid-column: 1 / 3; grid-row: 3; justify-self: start; }
+  .add-idea { grid-column: 3; grid-row: 3; }
+  .workspace { height: calc(100dvh - 152px); }
+}
+
+.card-form > label { margin-top: 16px; }

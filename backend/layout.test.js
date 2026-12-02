@@ -1,3 +1,4 @@
+const { testAccount } = require('./test-account');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdtempSync, rmSync } = require('node:fs');
@@ -11,9 +12,10 @@ test('положение карточки сохраняется, пережив
   const { app, db } = createApp(filename, { seedExamples: false });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
+  const cookie = await testAccount(server);
   const request = async (route, method = 'GET', body, status = 200) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api${route}`, {
-      method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) })
+      method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, ...(body && { body: JSON.stringify(body) })
     });
     const data = await response.json();
     assert.equal(response.status, status, JSON.stringify(data));

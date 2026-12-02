@@ -1,3 +1,4 @@
+const { testAccount } = require('./test-account');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdtempSync, rmSync } = require('node:fs');
@@ -20,9 +21,10 @@ test('несколько тем, перенос старых назначени�
   const { app, db } = createApp(filename);
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
+  const cookie = await testAccount(server);
   const call = async (route, method = 'GET', body, status = 200) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api${route}`, {
-      method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) })
+      method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, ...(body && { body: JSON.stringify(body) })
     });
     const data = await response.json();
     assert.equal(response.status, status, JSON.stringify(data));
@@ -33,9 +35,9 @@ test('несколько тем, перенос старых назначени�
     assert.deepEqual(data.nodes.find(node => node.id === 1).boardIds, [1]);
     assert.deepEqual(data.nodes.find(node => node.id === 2).boardIds, []);
     assert.equal(data.nodes.length, 4);
-    const design = data.boards.find(board => board.name === 'Веб-дизайн').id;
-    const development = data.boards.find(board => board.name === 'Разработка').id;
-    assert.equal(data.nodes.filter(node => node.tags.includes('Пример')).length, 2);
+    const design = data.boards.find(board => board.name === 'Студсовет').id;
+    const development = data.boards.find(board => board.name === 'Активности').id;
+    assert.equal(data.nodes.filter(node => ['Фотозона из больших рамок', 'Карточки для знакомства'].includes(node.name)).length, 2);
     assert.ok(data.nodes.some(node => node.boardIds.includes(design) && node.boardIds.includes(development)));
     assert.ok(data.links.some(link => link.source === 1 && link.target === 2));
     data = await call('/nodes', 'POST', { name: 'В двух темах', boardIds: [design, development, design], linkedNodeIds: [1] }, 201);

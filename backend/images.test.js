@@ -1,3 +1,4 @@
+const { testAccount } = require('./test-account');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('./server');
@@ -6,9 +7,10 @@ test('файл изображения сохраняется в базе, а з�
   const { app, db } = createApp(':memory:', { seedExamples: false });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
+  const cookie = await testAccount(server);
   const send = async (body, status) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/nodes`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body)
     });
     const result = await response.json();
     assert.equal(response.status, status, JSON.stringify(result));

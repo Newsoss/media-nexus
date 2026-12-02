@@ -7,6 +7,7 @@ import CreateIdeaModal from './components/CreateIdeaModal';
 import CardDetailModal from './components/CardDetailModal';
 import BoardPanel from './components/BoardPanel';
 import DeleteCardModal from './components/DeleteCardModal';
+import AuthModal from './components/AuthModal';
 import { request } from './api';
 
 export default function App() {
@@ -22,6 +23,10 @@ export default function App() {
     try { localStorage.setItem('media-nexus-theme', theme); } catch { /* Только на текущий сеанс. */ }
   }, [theme]);
   const [data, setData] = useState({ nodes: [], links: [], boards: [] });
+  const [user, setUser] = useState(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [scope, setScope] = useState('all');
+  const [accountError, setAccountError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -35,8 +40,9 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    request('/data', { signal: controller.signal }).then(result => {
+    Promise.all([request('/data', { signal: controller.signal }), request('/auth/me', { signal: controller.signal })]).then(([result, account]) => {
       setData(result);
+      setUser(account.user);
       setError('');
       setLoading(false);
     }).catch(err => {
@@ -53,6 +59,18 @@ export default function App() {
     setData(result);
     return result;
   };
+  const openEditor = kind => {
+    if (!user) { setAuthOpen(true); return; }
+    setEditor({ card: null, kind });
+  };
+  const logout = async () => {
+    setAccountError('');
+    try {
+      await request('/auth/logout', { method: 'POST' });
+      setUser(null); setScope('all'); setEditor(null); setSelectedId(null); setDeleteId(null);
+    } catch (err) { setAccountError(err.message); }
+  };
+  const canEdit = card => Boolean(user && card.authorId === user.id);
   const createTopic = async name => {
     const existing = boards.find(board => board.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());
     if (existing) return existing.id;
@@ -72,12 +90,12 @@ export default function App() {
   };
   const visibleNodes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return nodes.filter(node => (activeBoard === 'all' || node.boardIds.includes(activeBoard)) &&
+    return nodes.filter(node => (scope !== 'mine' || node.authorId === user?.id) && (activeBoard === 'all' || node.boardIds.includes(activeBoard)) &&
       (!query || [node.name, node.desc, ...node.tags].join(' ').toLowerCase().includes(query)))
       .sort((a, b) => sortOrder === 'name'
         ? a.name.localeCompare(b.name, 'ru', { sensitivity: 'base' }) || a.id - b.id
         : sortOrder === 'oldest' ? a.id - b.id : b.id - a.id);
-  }, [nodes, activeBoard, searchQuery, sortOrder]);
+  }, [nodes, activeBoard, searchQuery, sortOrder, scope, user]);
   const visibleLinks = useMemo(() => {
     const visibleIds = new Set(visibleNodes.map(node => node.id));
     return links.filter(link => visibleIds.has(link.source) && visibleIds.has(link.target));
@@ -91,20 +109,22 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <Navbar theme={theme} onToggleTheme={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} searchQuery={searchQuery} onSearchChange={setSearchQuery} onAddClick={() => setEditor({ card: null })} />
+      <Navbar theme={theme} onToggleTheme={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} searchQuery={searchQuery} onSearchChange={setSearchQuery} onAddClick={() => openEditor('note')} user={user} onLogin={() => setAuthOpen(true)} onLogout={logout} />
+      {accountError && <p className="account-error" role="alert">{accountError}</p>}
       <div className="workspace">
-      <BoardPanel boards={boards} nodes={nodes} activeBoard={activeBoard} onSelect={setActiveBoard} onMutate={mutate} />
+      <BoardPanel isAdmin={Boolean(user?.isAdmin)} scope={scope} onScopeChange={setScope} user={user} boards={boards} nodes={scope === 'mine' ? nodes.filter(node => node.authorId === user?.id) : nodes} activeBoard={activeBoard} onSelect={setActiveBoard} onMutate={mutate} />
       <main className="workspace-main">
         <Routes>
-          <Route path="/" element={<GalleryPage searchQuery={searchQuery} onClearSearch={() => setSearchQuery('')} key={activeBoard} onAddIdea={kind => setEditor({ card: null, kind })} onDelete={setDeleteId} sortOrder={sortOrder} onSortChange={setSortOrder} nodes={visibleNodes} boards={boards} title={boardName} onCardClick={card => setSelectedId(card.id)} />} />
+          <Route path="/" element={<GalleryPage searchQuery={searchQuery} onClearSearch={() => setSearchQuery('')} key={activeBoard} onAddIdea={openEditor} canEdit={canEdit} onDelete={setDeleteId} sortOrder={sortOrder} onSortChange={setSortOrder} nodes={visibleNodes} boards={boards} title={scope === 'mine' ? `Мои идеи · ${boardName}` : boardName} onCardClick={card => setSelectedId(card.id)} />} />
           <Route path="/graph" element={<GraphPage theme={theme} searchQuery={searchQuery} nodes={visibleNodes} links={visibleLinks} onCardClick={card => setSelectedId(card.id)} />} />
         </Routes>
       </main>
       </div>
       {editor && <CreateIdeaModal key={editor.card?.id || 'new'} card={editor.card} nodes={nodes} links={links} boards={boards}
-        startWithImage={editor.kind === 'image'} defaultBoardId={typeof activeBoard === 'number' ? activeBoard : null} onClose={() => setEditor(null)} onSave={saveCard} onCreateTopic={createTopic} />}
-      {!editor && !cardToDelete && selectedCard && <CardDetailModal key={selectedCard.id} card={selectedCard} nodes={nodes} links={links} boards={boards}
+        startWithImage={editor.kind === 'image'} defaultBoardId={typeof activeBoard === 'number' ? activeBoard : null} onClose={() => setEditor(null)} onSave={saveCard} onCreateTopic={user ? createTopic : null} />}
+      {!editor && !cardToDelete && selectedCard && <CardDetailModal canEdit={canEdit(selectedCard)} key={selectedCard.id} card={selectedCard} nodes={nodes} links={links} boards={boards}
         onClose={() => setSelectedId(null)} onDelete={setDeleteId} onEdit={() => setEditor({ card: selectedCard })} onNavigate={setSelectedId} />}
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSuccess={account => { setUser(account); setAuthOpen(false); setReload(value => value + 1); }} />}
       {cardToDelete && <DeleteCardModal key={cardToDelete.id} card={cardToDelete} onClose={() => setDeleteId(null)} onDelete={deleteCard} />}
     </BrowserRouter>
   );

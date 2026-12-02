@@ -78,11 +78,12 @@ export default function CreateIdeaModal({ card, nodes, links, boards, defaultBoa
             {board.name}
           </label>)}
           </div>
-          <div className="new-topic-row">
+          {onCreateTopic && <div className="new-topic-row">
             <label>Название новой темы<input value={topicName} onChange={event => setTopicName(event.target.value)} maxLength={200}
               placeholder="Например, Фотография" onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addTopic(); } }} /></label>
             <button type="button" onClick={addTopic} disabled={creatingTopic || !topicName.trim()}>{creatingTopic ? 'Добавление...' : 'Добавить тему'}</button>
           </div>
+          }
           {topicError && <p role="alert" className="error-message">{topicError}</p>}
         </fieldset>
         <fieldset className="connections"><legend>Связанные карточки</legend>

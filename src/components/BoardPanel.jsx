@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Modal from './Modal';
 
-export default function BoardPanel({ boards, nodes, activeBoard, onSelect, onMutate }) {
+export default function BoardPanel({ boards, nodes, activeBoard, onSelect, onMutate, isAdmin, user, scope, onScopeChange }) {
   const [form, setForm] = useState(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,14 +25,15 @@ export default function BoardPanel({ boards, nodes, activeBoard, onSelect, onMut
   };
   const count = id => nodes.filter(node => node.boardIds.includes(id)).length;
   return <aside className="board-panel" aria-label="Темы материалов">
-    <p className="sidebar-label">Мои темы</p>
+    <p className="sidebar-label">Общие темы</p>
+    {user && <div className="idea-scope" aria-label="Публикации"><button aria-pressed={scope === 'all'} onClick={() => onScopeChange('all')}>Все идеи</button><button aria-pressed={scope === 'mine'} onClick={() => onScopeChange('mine')}>Мои</button></div>}
     <div className="board-tabs">
       <button aria-pressed={activeBoard === 'all'} onClick={() => onSelect('all')}><span>Все материалы</span><span>{nodes.length}</span></button>
       <div className="board-divider" />
       {boards.map(board => <button key={board.id} aria-pressed={activeBoard === board.id} onClick={() => onSelect(board.id)}><span>{board.name}</span><span>{count(board.id)}</span></button>)}
-      <button className="new-board" onClick={() => open('new')}>+ Добавить тему</button>
+      {user && <button className="new-board" onClick={() => open('new')}>+ Добавить тему</button>}
     </div>
-    {active && <div className="board-tools"><button onClick={() => open('rename')}>Переименовать тему</button><button onClick={() => open('delete')}>Удалить тему</button></div>}
+    {isAdmin && active && <div className="board-tools"><button onClick={() => open('rename')}>Переименовать тему</button><button onClick={() => open('delete')}>Удалить тему</button></div>}
     {form && <Modal title={form === 'new' ? 'Новая тема' : form === 'delete' ? 'Удалить тему?' : 'Переименовать тему'} onClose={() => { if (!busy) setForm(null); }}>
       <form className="card-form" onSubmit={submit}>
         {form === 'delete' ? <p>Тема «{active.name}» будет удалена. Карточки останутся во «Всех материалах» и в других выбранных темах.</p>
